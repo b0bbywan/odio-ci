@@ -2,31 +2,17 @@
 # SPDX-License-Identifier: MIT
 #
 # Static acceptance gates for a packaged binary, shared by the odio build repos.
-#
-# These are the checks that can be made from the ELF alone, so they run on the
-# runner with cross binutils and need neither the target hardware nor QEMU.
-# Runtime checks (does it actually start, does `--version` answer) cannot be
-# done here for a foreign arch — they belong inside the per-arch builder, where
-# execution is native.
+# ELF-only checks, so they need neither the target hardware nor QEMU; runtime
+# checks belong in the per-arch builder, where execution is native.
 #
 # Usage:
 #   check-binary.sh --binary <path> --arch <amd64|arm64|armhf|armv7hf>
 #                   [--glibc-max 2.36] [--expect-cpu-arch v6]
 #
-# Every gate exists because something shipped, or nearly shipped, wrong:
-#   ELF machine      a build that silently fell back to the host arch
-#   Tag_CPU_arch     an armhf build assembled as ARMv7 would SIGILL on a Pi 1 /
-#                    Zero — `ring`'s perlasm keys on the assembler's __ARM_ARCH,
-#                    so a cross toolchain with an armv7 default produces this
-#                    even when the Rust target is armv6
-#   glibc floor      a builder on a newer base silently raises the floor and the
-#                    package stops installing on Raspberry Pi OS
 set -euo pipefail
 
-# binutils translates its field labels ("Class:" becomes "Classe :" under a
-# French locale), and this script parses them. Caught on a fr_FR host, where the
-# Class gate silently read an empty string. A CI runner defaulting to C would
-# have hidden it.
+# binutils translates its field labels ("Classe :" under fr_FR) and this script
+# parses them.
 export LC_ALL=C
 
 BINARY="" ARCH="" GLIBC_MAX="2.36" EXPECT_CPU_ARCH=""
@@ -39,7 +25,7 @@ while [ $# -gt 0 ]; do
     --arch)             ARCH="$2"; shift 2 ;;
     --glibc-max)        GLIBC_MAX="$2"; shift 2 ;;
     --expect-cpu-arch)  EXPECT_CPU_ARCH="$2"; shift 2 ;;
-    -h|--help)          sed -n '3,20p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+    -h|--help)          sed -n '4,11p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
     *) die "unknown option: $1" ;;
   esac
 done
@@ -56,8 +42,8 @@ case "${ARCH}" in
   *) die "unsupported arch: ${ARCH} (expected amd64, arm64, armhf or armv7hf)" ;;
 esac
 
-# Prefer the target-prefixed binutils; the unprefixed ones read foreign ELFs
-# fine for these purposes, so fall back rather than demanding a cross install.
+# Unprefixed binutils read foreign ELFs fine here, so fall back rather than
+# demanding a cross install.
 pick() {
   if command -v "${TRIPLET}-$1" >/dev/null 2>&1; then echo "${TRIPLET}-$1"
   elif command -v "$1" >/dev/null 2>&1; then echo "$1"
@@ -82,14 +68,8 @@ case "${machine}" in
 esac
 
 # ---------- ARM CPU baseline ----------
-# Only meaningful for 32-bit ARM: the attribute records the highest
-# architecture any input object was assembled for, so ONE armv7 object in the
-# link (typically hand-written asm) raises the whole binary.
-#
-# Always REPORTED when present, only ENFORCED when --expect-cpu-arch is given.
-# Reporting it unconditionally is how you find out what a pipeline is actually
-# producing before you commit to a baseline — which is exactly how myMPD's
-# armhf build turned out to be v6 despite running on --platform linux/arm/v7.
+# The attribute is the highest architecture of ANY input object, so one armv7
+# asm file raises the whole binary. Always reported, enforced only on request.
 cpu="$("${READELF}" -A "${BINARY}" 2>/dev/null | sed -n 's/^ *Tag_CPU_arch: *//p' | head -1 || true)"
 [ -n "${cpu}" ] && note "Tag_CPU_arch: ${cpu}"
 
@@ -108,8 +88,7 @@ if [ -n "${EXPECT_CPU_ARCH}" ]; then
 fi
 
 # ---------- glibc floor ----------
-# The highest versioned GLIBC_* symbol the binary imports IS its floor: the
-# oldest glibc it can run against.
+# The highest GLIBC_* symbol imported is the oldest glibc it can run against.
 floor="$("${OBJDUMP}" -T "${BINARY}" 2>/dev/null \
          | grep -oE 'GLIBC_[0-9]+\.[0-9]+' | sort -Vu | tail -1 || true)"
 note "glibc floor: ${floor:-none}"
@@ -122,8 +101,7 @@ if [ -n "${floor}" ]; then
 fi
 
 # ---------- required shared libraries ----------
-# Informational, but the reason packaging bugs get caught: cross-check this
-# against the package's Depends.
+# Informational; cross-check against the package's Depends.
 echo "  NEEDED:"
 "${OBJDUMP}" -p "${BINARY}" | sed -n 's/^ *NEEDED *//p' | sort | sed 's/^/    /'
 

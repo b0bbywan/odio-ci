@@ -1,7 +1,6 @@
-# Reusable: turn the per-arch .deb artifacts of a build run into a GitHub
-# Release, then tell the APT repo to reindex.
+# Reusable: per-arch .deb artifacts -> GitHub Release -> APT repo reindex.
 #
-# Caller (tag pushes only — guard it there):
+# Caller (guard it on tags):
 #   jobs:
 #     release:
 #       needs: build
@@ -23,9 +22,7 @@ on:
         required: false
         default: '*-deb'
       prerelease:
-        description: >
-          Override the prerelease flag. Empty derives it from the tag name,
-          which is what the odio tagging convention wants.
+        description: 'Override the prerelease flag; empty derives it from the tag name.'
         type: string
         required: false
         default: ''

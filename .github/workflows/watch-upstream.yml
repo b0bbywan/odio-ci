@@ -1,9 +1,6 @@
 # Reusable: poll an upstream repo and tag this one when a new release appears.
-#
-# This file was byte-identical across the odio repackaging repos apart from the
-# upstream name and the cron minute, which is why it lives here. The SCHEDULE
-# stays in the caller — a reusable workflow cannot carry its own trigger — and
-# staggering the callers' cron minutes keeps them from all firing at once.
+# The schedule stays in the caller — a reusable workflow has no trigger of its
+# own — and cron minutes should be staggered across callers.
 #
 # Caller:
 #   on:
@@ -20,8 +17,8 @@
 #       secrets:
 #         release_pat: ${{ secrets.RELEASE_PAT }}
 #
-# RELEASE_PAT rather than github.token: a tag pushed with the default token does
-# not trigger further workflows, so the build would never start.
+# RELEASE_PAT, not github.token: a tag pushed with the default token triggers no
+# further workflows, so the build would never start.
 
 name: Watch upstream (reusable)
 
