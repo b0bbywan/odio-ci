@@ -85,9 +85,15 @@ esac
 # Only meaningful for 32-bit ARM: the attribute records the highest
 # architecture any input object was assembled for, so ONE armv7 object in the
 # link (typically hand-written asm) raises the whole binary.
+#
+# Always REPORTED when present, only ENFORCED when --expect-cpu-arch is given.
+# Reporting it unconditionally is how you find out what a pipeline is actually
+# producing before you commit to a baseline — which is exactly how myMPD's
+# armhf build turned out to be v6 despite running on --platform linux/arm/v7.
+cpu="$("${READELF}" -A "${BINARY}" 2>/dev/null | sed -n 's/^ *Tag_CPU_arch: *//p' | head -1 || true)"
+[ -n "${cpu}" ] && note "Tag_CPU_arch: ${cpu}"
+
 if [ -n "${EXPECT_CPU_ARCH}" ]; then
-  cpu="$("${READELF}" -A "${BINARY}" | sed -n 's/^ *Tag_CPU_arch: *//p' | head -1)"
-  note "Tag_CPU_arch: ${cpu:-<none>}"
   if [ -z "${cpu}" ]; then
     bad "no Tag_CPU_arch attribute — cannot prove the ${EXPECT_CPU_ARCH} baseline"
   else
