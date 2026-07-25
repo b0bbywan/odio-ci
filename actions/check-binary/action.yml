@@ -1,0 +1,43 @@
+name: 'odio: check binary'
+description: >
+  Static acceptance gates on a packaged binary — ELF machine, ARM CPU baseline,
+  glibc floor — plus the required-shared-library listing to cross-check against
+  a package's Depends.
+
+# Underscored names: a hyphen in an expression is parsed as subtraction, so
+# `inputs.glibc-max` is a bug and `inputs['glibc-max']` the awkward workaround.
+inputs:
+  binary:
+    description: 'Path to the binary to check'
+    required: true
+  arch:
+    description: 'Debian architecture: amd64 | arm64 | armhf | armv7hf'
+    required: true
+  glibc_max:
+    description: 'Highest glibc version the binary may require'
+    required: false
+    default: '2.36'
+  expect_cpu_arch:
+    description: >
+      Expected ARM Tag_CPU_arch (e.g. v6). Leave empty to skip. Set it for any
+      32-bit ARM build whose oldest supported CPU matters — one armv7 object in
+      the link raises the whole binary and it will SIGILL on an ARMv6 CPU.
+    required: false
+    default: ''
+
+runs:
+  using: composite
+  steps:
+    # No cross-binutils install: readelf/objdump read foreign ELFs fine for
+    # these checks, and the script falls back to the unprefixed tools.
+    - shell: bash
+      env:
+        BINARY: ${{ inputs.binary }}
+        ARCH: ${{ inputs.arch }}
+        GLIBC_MAX: ${{ inputs.glibc_max }}
+        EXPECT_CPU_ARCH: ${{ inputs.expect_cpu_arch }}
+      run: |
+        set -euo pipefail
+        args=( --binary "${BINARY}" --arch "${ARCH}" --glibc-max "${GLIBC_MAX}" )
+        [ -n "${EXPECT_CPU_ARCH}" ] && args+=( --expect-cpu-arch "${EXPECT_CPU_ARCH}" )
+        "${{ github.action_path }}/check-binary.sh" "${args[@]}"

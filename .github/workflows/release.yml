@@ -1,0 +1,97 @@
+# Reusable: turn the per-arch .deb artifacts of a build run into a GitHub
+# Release, then tell the APT repo to reindex.
+#
+# Caller (tag pushes only — guard it there):
+#   jobs:
+#     release:
+#       needs: build
+#       if: startsWith(github.ref, 'refs/tags/v')
+#       uses: b0bbywan/odio-ci/.github/workflows/release.yml@v1
+#       with:
+#         artifact_pattern: 'qbzd-*-deb'
+#       secrets:
+#         apt_repo_token: ${{ secrets.APT_REPO_TOKEN }}
+
+name: Release and reindex (reusable)
+
+on:
+  workflow_call:
+    inputs:
+      artifact_pattern:
+        description: 'Pattern matching the build job artifacts holding the .debs'
+        type: string
+        required: false
+        default: '*-deb'
+      prerelease:
+        description: >
+          Override the prerelease flag. Empty derives it from the tag name,
+          which is what the odio tagging convention wants.
+        type: string
+        required: false
+        default: ''
+      apt_repo:
+        description: 'APT repo to notify. Empty skips the dispatch entirely.'
+        type: string
+        required: false
+        default: 'b0bbywan/odio-apt-repo'
+    secrets:
+      apt_repo_token:
+        description: 'PAT with repo scope, to fire repository_dispatch'
+        required: false
+
+permissions:
+  contents: read
+
+jobs:
+  release:
+    name: Create GitHub Release
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Download all packages
+        uses: actions/download-artifact@v8
+        with:
+          pattern: ${{ inputs.artifact_pattern }}
+          merge-multiple: true
+          path: dist/
+
+      - name: Fail if no packages were produced
+        run: |
+          count=$(find dist -name '*.deb' | wc -l)
+          echo "found ${count} .deb(s):"
+          find dist -name '*.deb' -printf '  %P\n' | sort
+          [ "${count}" -gt 0 ] || { echo "::error::no .deb matched '${{ inputs.artifact_pattern }}'"; exit 1; }
+
+      - name: Derive prerelease flag
+        id: flag
+        run: |
+          if [ -n "${{ inputs.prerelease }}" ]; then
+            VALUE="${{ inputs.prerelease }}"
+          else
+            VALUE=false
+            case "${{ github.ref_name }}" in *-rc*|*-beta*|*-alpha*) VALUE=true ;; esac
+          fi
+          echo "prerelease=${VALUE}" >> "$GITHUB_OUTPUT"
+          echo "prerelease=${VALUE}"
+
+      - name: Create GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          files: dist/*.deb
+          generate_release_notes: true
+          prerelease: ${{ steps.flag.outputs.prerelease }}
+
+  notify-apt-repo:
+    name: Trigger APT repo update
+    needs: release
+    runs-on: ubuntu-latest
+    if: inputs.apt_repo != ''
+    steps:
+      - name: Trigger apt-repo rebuild
+        uses: peter-evans/repository-dispatch@v3
+        with:
+          token: ${{ secrets.apt_repo_token }}
+          repository: ${{ inputs.apt_repo }}
+          event-type: release-published
+          client-payload: '{"repo": "${{ github.repository }}", "tag": "${{ github.ref_name }}"}'

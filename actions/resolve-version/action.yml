@@ -1,0 +1,85 @@
+name: 'odio: resolve version'
+description: >
+  Work out which upstream tag to build and what Debian version to stamp on the
+  package, for the odio repackaging repos (repo tag == upstream version).
+
+# Input and output names use underscores, not hyphens: a hyphen in an
+# expression is parsed as subtraction, so `inputs.glibc-max` is a bug and
+# `inputs['glibc-max']` is the awkward workaround. Underscores also match the
+# convention already used across the odio workflows.
+inputs:
+  upstream_repo:
+    description: 'Upstream repository, e.g. vicrodh/qbz'
+    required: true
+  upstream_tag:
+    description: >
+      Explicit upstream tag, from a workflow_dispatch input. Wins over
+      everything else; leave empty on tag and branch pushes.
+    required: false
+    default: ''
+  github_token:
+    description: >
+      Token used to query the upstream repo for its latest release. Defaults to
+      github.token — resolved in the step, because an action input default
+      cannot contain an expression.
+    required: false
+    default: ''
+
+outputs:
+  upstream_tag:
+    description: 'Upstream tag to check out'
+    value: ${{ steps.resolve.outputs.upstream_tag }}
+  version:
+    description: 'Debian package version (no leading v)'
+    value: ${{ steps.resolve.outputs.version }}
+  prerelease:
+    description: 'true when the local tag carries an -rc/-beta/-alpha suffix'
+    value: ${{ steps.resolve.outputs.prerelease }}
+
+runs:
+  using: composite
+  steps:
+    - id: resolve
+      shell: bash
+      env:
+        GH_TOKEN: ${{ inputs.github_token != '' && inputs.github_token || github.token }}
+        UPSTREAM_REPO: ${{ inputs.upstream_repo }}
+        TAG_OVERRIDE: ${{ inputs.upstream_tag }}
+        REF_TYPE: ${{ github.ref_type }}
+        REF_NAME: ${{ github.ref_name }}
+      run: |
+        set -euo pipefail
+
+        CI_SUFFIX=""
+        if [ -n "${TAG_OVERRIDE}" ]; then
+          LOCAL_TAG="${TAG_OVERRIDE}"
+        elif [ "${REF_TYPE}" = "tag" ]; then
+          LOCAL_TAG="${REF_NAME}"
+        else
+          # Branch push: nothing gets published, so build whatever upstream is
+          # current and stamp the version so it can never be mistaken for a
+          # release. GITHUB_SHA rather than `git rev-parse`, so this works
+          # without a checkout.
+          LOCAL_TAG="$(gh release view --repo "${UPSTREAM_REPO}" --json tagName --jq .tagName)"
+          CI_SUFFIX="+ci.${GITHUB_SHA:0:7}"
+        fi
+
+        # The upstream tag is the local tag minus any prerelease suffix: a
+        # v2.0.2-rc1 of THIS repo is a repackaging attempt of upstream v2.0.2.
+        UPSTREAM_TAG="$(echo "${LOCAL_TAG}" | sed -E 's/-(rc|beta|alpha)[0-9]*$//')"
+
+        # Debian sorts '~' BELOW nothing, so 2.0.2~rc1 < 2.0.2. A dash instead
+        # would make the prerelease sort ABOVE the final release, and apt would
+        # never upgrade off it.
+        VERSION="$(echo "${LOCAL_TAG}" | sed -E 's/^v//; s/-(rc|beta|alpha)/~\1/')${CI_SUFFIX}"
+
+        PRERELEASE=false
+        case "${LOCAL_TAG}" in *-rc*|*-beta*|*-alpha*) PRERELEASE=true ;; esac
+
+        {
+          echo "upstream_tag=${UPSTREAM_TAG}"
+          echo "version=${VERSION}"
+          echo "prerelease=${PRERELEASE}"
+        } >> "$GITHUB_OUTPUT"
+
+        echo "${REF_NAME} → upstream ${UPSTREAM_REPO}@${UPSTREAM_TAG}, deb version ${VERSION}, prerelease=${PRERELEASE}"

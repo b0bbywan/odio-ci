@@ -1,0 +1,86 @@
+# Reusable: poll an upstream repo and tag this one when a new release appears.
+#
+# This file was byte-identical across the odio repackaging repos apart from the
+# upstream name and the cron minute, which is why it lives here. The SCHEDULE
+# stays in the caller — a reusable workflow cannot carry its own trigger — and
+# staggering the callers' cron minutes keeps them from all firing at once.
+#
+# Caller:
+#   on:
+#     schedule: [{ cron: '23 6 * * *' }]
+#     workflow_dispatch:
+#       inputs:
+#         dry_run: { type: boolean, default: false }
+#   jobs:
+#     watch:
+#       uses: b0bbywan/odio-ci/.github/workflows/watch-upstream.yml@v1
+#       with:
+#         upstream_repo: vicrodh/qbz
+#         dry_run: ${{ inputs.dry_run || false }}
+#       secrets:
+#         release_pat: ${{ secrets.RELEASE_PAT }}
+#
+# RELEASE_PAT rather than github.token: a tag pushed with the default token does
+# not trigger further workflows, so the build would never start.
+
+name: Watch upstream (reusable)
+
+on:
+  workflow_call:
+    inputs:
+      upstream_repo:
+        description: 'Upstream repository to poll, e.g. vicrodh/qbz'
+        type: string
+        required: true
+      dry_run:
+        description: 'Only log what would happen, do not push the tag'
+        type: boolean
+        required: false
+        default: false
+    secrets:
+      release_pat:
+        description: 'PAT with push access, used so the tag triggers the build'
+        required: true
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+          token: ${{ secrets.release_pat }}
+
+      - name: Resolve latest upstream release
+        id: upstream
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          TAG=$(gh release view --repo "${{ inputs.upstream_repo }}" --json tagName --jq .tagName)
+          echo "tag=${TAG}" >> "$GITHUB_OUTPUT"
+          echo "Upstream latest: ${TAG}"
+
+      - name: Check whether the tag already exists here
+        id: check
+        run: |
+          git fetch --tags --quiet
+          if git rev-parse "refs/tags/${{ steps.upstream.outputs.tag }}" >/dev/null 2>&1; then
+            echo "exists=true" >> "$GITHUB_OUTPUT"
+            echo "Tag ${{ steps.upstream.outputs.tag }} already exists — nothing to do."
+          else
+            echo "exists=false" >> "$GITHUB_OUTPUT"
+            echo "New upstream release detected: ${{ steps.upstream.outputs.tag }}"
+          fi
+
+      - name: Create and push tag
+        if: steps.check.outputs.exists == 'false' && !inputs.dry_run
+        run: |
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git tag -a "${{ steps.upstream.outputs.tag }}" \
+            -m "Track upstream ${{ inputs.upstream_repo }} ${{ steps.upstream.outputs.tag }}"
+          git push origin "${{ steps.upstream.outputs.tag }}"
