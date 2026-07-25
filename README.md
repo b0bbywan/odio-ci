@@ -38,8 +38,39 @@ with our own nfpm config and patches.
 | `actions/check-binary` | composite — static ELF gates (machine, ARM baseline, glibc floor) |
 | `images/pins.env` | pinned base images, with the rationale for each |
 
-Pin callers to a tag (`@v1`), never `@main`, so a change here cannot break a
-release in flight.
+## Versioning — pin exactly, no floating alias
+
+Callers pin an **exact** version, never `@main` and never a floating major:
+
+```yaml
+uses: b0bbywan/odio-ci/actions/resolve-version@v1.0.0
+```
+
+There is deliberately no `v1` alias. The usual action-versioning trick — keep a
+`v1` tag and move it forward on every release — is incompatible with GitHub's
+**immutable releases**: once a Release is published for a tag, that tag is
+frozen, so `v1` could never be re-pointed. Rather than keep a mutable tag that
+must never get a Release attached, this repo publishes only immutable
+`vX.Y.Z` releases and expects callers to bump deliberately.
+
+Dependabot's `github-actions` ecosystem updates `uses:` refs, reusable workflows
+included, so bumping is a PR rather than manual work. Consuming repos want:
+
+```yaml
+# .github/dependabot.yml
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule: { interval: weekly }
+```
+
+Immutable releases are worth enabling on the *package* repos too: it stops a
+published `.deb` asset from being swapped after `odio-apt-repo` has indexed it.
+One constraint comes with it — every asset must be uploaded in the same publish
+operation, so the "create the release in one workflow, attach more arches from
+another" pattern stops working. The odio build repos already create the release
+once, after every arch has succeeded.
 
 ## `actions/resolve-version`
 

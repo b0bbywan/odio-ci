@@ -1,0 +1,10 @@
+version: 2
+updates:
+  # Keeps the actions used by the reusable workflows in this repo current.
+  # Consuming repos want the same block, so Dependabot bumps their
+  # `b0bbywan/odio-ci@vX.Y.Z` pins too — there is no floating major alias to
+  # ride, by design (see README).
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
