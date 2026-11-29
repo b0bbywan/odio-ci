@@ -33,7 +33,7 @@ with our own nfpm config and patches.
 | | what |
 |---|---|
 | `.github/workflows/watch-upstream.yml` | reusable — poll an upstream repo, tag this one on a new release |
-| `.github/workflows/release.yml` | reusable — artifacts → GitHub Release → APT repo dispatch |
+| `.github/workflows/release.yml` | reusable — artifacts (`.deb`, plus any `.pkg.tar.zst`) → GitHub Release → APT repo dispatch |
 | `actions/resolve-version` | composite — tag/branch/dispatch → upstream tag + Debian version |
 | `actions/check-binary` | composite — static ELF gates (machine, ARM baseline, glibc floor) |
 | `images/pins.env` | pinned base images, with the rationale for each |

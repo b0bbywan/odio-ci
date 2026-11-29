@@ -1,4 +1,6 @@
 # Reusable: per-arch .deb artifacts -> GitHub Release -> APT repo reindex.
+# Arch packages (*.pkg.tar.zst) in the same artifacts ride along on the
+# release; the .debs stay mandatory.
 #
 # Caller (guard it on tags):
 #   jobs:
@@ -17,7 +19,7 @@ on:
   workflow_call:
     inputs:
       artifact_pattern:
-        description: 'Pattern matching the build job artifacts holding the .debs'
+        description: 'Pattern matching the build job artifacts holding the .debs (and any .pkg.tar.zst)'
         type: string
         required: false
         default: '*-deb'
@@ -59,6 +61,8 @@ jobs:
           echo "found ${count} .deb(s):"
           find dist -name '*.deb' -printf '  %P\n' | sort
           [ "${count}" -gt 0 ] || { echo "::error::no .deb matched '${{ inputs.artifact_pattern }}'"; exit 1; }
+          echo "found $(find dist -name '*.pkg.tar.zst' | wc -l) .pkg.tar.zst(s):"
+          find dist -name '*.pkg.tar.zst' -printf '  %P\n' | sort
 
       - name: Derive prerelease flag
         id: flag
@@ -75,7 +79,9 @@ jobs:
       - name: Create GitHub Release
         uses: softprops/action-gh-release@v3
         with:
-          files: dist/*.deb
+          files: |
+            dist/*.deb
+            dist/*.pkg.tar.zst
           generate_release_notes: true
           prerelease: ${{ steps.flag.outputs.prerelease }}
 
