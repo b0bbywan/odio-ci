@@ -1,6 +1,7 @@
-# Reusable: per-arch .deb artifacts -> GitHub Release -> APT repo reindex.
-# Arch packages (*.pkg.tar.zst) in the same artifacts ride along on the
-# release; the .debs stay mandatory.
+# Reusable: build artifacts -> GitHub Release -> APT repo reindex.
+# Every file in the matched artifacts goes on the release, whatever its
+# format, except Markdown: it is the caller's notes, never an asset.
+# .debs are only required when an APT repo is notified.
 #
 # Caller (guard it on tags):
 #   jobs:
@@ -19,7 +20,7 @@ on:
   workflow_call:
     inputs:
       artifact_pattern:
-        description: 'Pattern matching the build job artifacts holding the .debs (and any .pkg.tar.zst)'
+        description: 'Pattern matching the build job artifacts to release'
         type: string
         required: false
         default: '*-deb'
@@ -48,21 +49,24 @@ jobs:
     permissions:
       contents: write
     steps:
-      - name: Download all packages
+      - name: Download the artifacts
         uses: actions/download-artifact@v8
         with:
           pattern: ${{ inputs.artifact_pattern }}
           merge-multiple: true
           path: dist/
 
-      - name: Fail if no packages were produced
+      - name: Keep Markdown out of the assets
+        run: find dist -name '*.md' -print -delete
+
+      - name: Check the files to release
         run: |
-          count=$(find dist -name '*.deb' | wc -l)
-          echo "found ${count} .deb(s):"
-          find dist -name '*.deb' -printf '  %P\n' | sort
-          [ "${count}" -gt 0 ] || { echo "::error::no .deb matched '${{ inputs.artifact_pattern }}'"; exit 1; }
-          echo "found $(find dist -name '*.pkg.tar.zst' | wc -l) .pkg.tar.zst(s):"
-          find dist -name '*.pkg.tar.zst' -printf '  %P\n' | sort
+          echo "files to release:"
+          find dist -type f -printf '  %P\n' | sort
+          [ -n "$(find dist -type f)" ] || { echo "::error::no file matched '${{ inputs.artifact_pattern }}'"; exit 1; }
+          if [ -n "${{ inputs.apt_repo }}" ] && [ -z "$(find dist -name '*.deb')" ]; then
+            echo "::error::no .deb for ${{ inputs.apt_repo }} to index"; exit 1
+          fi
 
       - name: Derive prerelease flag
         id: flag
@@ -81,9 +85,7 @@ jobs:
       - name: Create GitHub Release
         uses: softprops/action-gh-release@v3
         with:
-          files: |
-            dist/*.deb
-            dist/*.pkg.tar.zst
+          files: dist/*
           generate_release_notes: true
           prerelease: ${{ steps.flag.outputs.prerelease }}
           draft: true
