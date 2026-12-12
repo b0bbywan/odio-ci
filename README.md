@@ -79,7 +79,7 @@ upstream version it packages.**
 
 ```yaml
 - id: v
-  uses: b0bbywan/odio-ci/actions/resolve-version@v1
+  uses: b0bbywan/odio-ci/actions/resolve-version@v1.2.0
   with:
     upstream_repo: vicrodh/qbz
     upstream_tag: ${{ github.event.inputs.upstream_tag }}   # dispatch only
@@ -104,7 +104,7 @@ The static gates — the ones provable from the ELF, so they need neither the
 target hardware nor QEMU:
 
 ```yaml
-- uses: b0bbywan/odio-ci/actions/check-binary@v1
+- uses: b0bbywan/odio-ci/actions/check-binary@v1.2.0
   with:
     binary: dist/stage-armhf/qbzd
     arch: armhf
