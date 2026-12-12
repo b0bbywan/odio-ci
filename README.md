@@ -67,10 +67,10 @@ updates:
 
 Immutable releases are worth enabling on the *package* repos too: it stops a
 published `.deb` asset from being swapped after `odio-apt-repo` has indexed it.
-One constraint comes with it — every asset must be uploaded in the same publish
-operation, so the "create the release in one workflow, attach more arches from
-another" pattern stops working. The odio build repos already create the release
-once, after every arch has succeeded.
+One constraint comes with it — assets can only be attached before the release is
+published, so the "create the release in one workflow, attach more arches from
+another" pattern stops working. `release.yml` attaches every asset to a draft,
+then publishes it, once every arch has succeeded.
 
 ## `actions/resolve-version`
 

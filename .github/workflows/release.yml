@@ -76,6 +76,8 @@ jobs:
           echo "prerelease=${VALUE}" >> "$GITHUB_OUTPUT"
           echo "prerelease=${VALUE}"
 
+      # Immutable releases refuse assets once published, and the action only
+      # drafts stable releases on its own: draft both, publish below.
       - name: Create GitHub Release
         uses: softprops/action-gh-release@v3
         with:
@@ -84,6 +86,12 @@ jobs:
             dist/*.pkg.tar.zst
           generate_release_notes: true
           prerelease: ${{ steps.flag.outputs.prerelease }}
+          draft: true
+
+      - name: Publish the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release edit "${{ github.ref_name }}" --repo "${{ github.repository }}" --draft=false
 
   notify-apt-repo:
     name: Trigger APT repo update
