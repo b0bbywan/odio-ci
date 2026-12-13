@@ -135,11 +135,15 @@ translates its field labels and a French locale silently emptied a gate.
 ## `images/pins.env`
 
 One place for the base images, so they cannot drift between repos. The short
-version: bookworm everywhere for a glibc 2.36 floor that covers Raspberry Pi OS
-bookworm *and* trixie; plain Debian on native runners for amd64 and arm64; and a
-Raspberry Pi OS rootfs for armhf only — Debian has no armv6 hard-float port, and
-the ARM CPU baseline is set by the assembler's default `-march`, not by the Rust
-target. Read the file, the reasoning is in the comments.
+version: trixie everywhere, because it is the release the APT repo targets —
+its `Depends` name trixie packages (`libssl3t64` and the like), and on armhf the
+64-bit `time_t` transition changed library ABIs, so one package cannot serve
+bookworm and trixie; plain Debian on native runners for amd64 and arm64; and a
+Raspberry Pi OS rootfs for armhf only, at the same date as the image
+[odios](https://github.com/b0bbywan/odios) ships — Debian has no armv6
+hard-float port, and the ARM CPU baseline is set by the assembler's default
+`-march`, not by the Rust target. Read the file, the reasoning is in the
+comments.
 
 ## License
 
