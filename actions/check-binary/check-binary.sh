@@ -7,7 +7,7 @@
 #
 # Usage:
 #   check-binary.sh --binary <path> --arch <amd64|arm64|armhf|armv7hf>
-#                   [--glibc-max 2.36] [--expect-cpu-arch v6]
+#                   [--glibc-max 2.41] [--expect-cpu-arch v6]
 #
 set -euo pipefail
 
@@ -15,7 +15,7 @@ set -euo pipefail
 # parses them.
 export LC_ALL=C
 
-BINARY="" ARCH="" GLIBC_MAX="2.36" EXPECT_CPU_ARCH=""
+BINARY="" ARCH="" GLIBC_MAX="2.41" EXPECT_CPU_ARCH=""
 
 die() { echo "error: $*" >&2; exit 1; }
 

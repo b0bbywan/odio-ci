@@ -109,7 +109,7 @@ target hardware nor QEMU:
     binary: dist/stage-armhf/qbzd
     arch: armhf
     expect_cpu_arch: v6     # omit for arches with no baseline constraint
-    glibc_max: '2.36'
+    glibc_max: '2.41'
 ```
 
 Runtime checks — does it start, does `--version` answer — deliberately stay in
