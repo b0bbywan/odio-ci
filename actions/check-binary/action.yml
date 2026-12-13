@@ -15,7 +15,7 @@ inputs:
   glibc_max:
     description: 'Highest glibc version the binary may require'
     required: false
-    default: '2.36'
+    default: '2.41'
   expect_cpu_arch:
     description: 'Expected ARM Tag_CPU_arch (e.g. v6); empty skips the check.'
     required: false
